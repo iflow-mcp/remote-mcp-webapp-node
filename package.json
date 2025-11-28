@@ -1,8 +1,11 @@
 {
-  "name": "remote-mcp-webapp-node",
+  "name": "@iflow-mcp/remote-mcp-webapp-node",
   "version": "1.0.0",
   "main": "server.js",
   "description": "A Model Context Protocol (MCP) server built with Express.js that provides weather information using the National Weather Service API",
+  "bin": {
+    "remote-mcp-webapp-node": "./server.js"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -5,6 +6,11 @@ const axios = require('axios');
 const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
+
+// Check if running in stdio mode
+const isStdioMode = process.argv.includes('--transport=stdio') || 
+                    process.env.MCP_TRANSPORT === 'stdio' ||
+                    (!process.stdout.isTTY && !process.argv.includes('--http'));
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -311,11 +317,53 @@ app.get('/test', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'test.html'));
 });
 
-// Start server
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`MCP Weather Server running on http://localhost:${PORT}`);
-    console.log(`Health check: http://localhost:${PORT}/health`);
-    console.log(`MCP Endpoint: http://localhost:${PORT}/mcp/stream`);
-    console.log(`Web Test Interface: http://localhost:${PORT}/test`);
-    console.log(`API Documentation: http://localhost:${PORT}/mcp/capabilities`);
-});
+// Stdio mode handling
+if (isStdioMode) {
+    // Handle stdio transport for MCP
+    let buffer = '';
+    
+    process.stdin.on('data', async (chunk) => {
+        buffer += chunk.toString();
+        
+        // Process complete lines
+        let lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+        
+        for (let line of lines) {
+            line = line.trim();
+            if (!line) continue;
+            
+            try {
+                const request = JSON.parse(line);
+                const response = await mcpServer.handleRequest(request);
+                process.stdout.write(JSON.stringify(response) + '\n');
+            } catch (error) {
+                console.error('Error processing request:', error);
+                const errorResponse = {
+                    jsonrpc: '2.0',
+                    id: null,
+                    error: {
+                        code: -32603,
+                        message: 'Internal error'
+                    }
+                };
+                process.stdout.write(JSON.stringify(errorResponse) + '\n');
+            }
+        }
+    });
+    
+    process.stdin.on('end', () => {
+        process.exit(0);
+    });
+    
+    console.error('MCP Weather Server running in stdio mode');
+} else {
+    // Start HTTP server
+    app.listen(PORT, '0.0.0.0', () => {
+        console.log(`MCP Weather Server running on http://localhost:${PORT}`);
+        console.log(`Health check: http://localhost:${PORT}/health`);
+        console.log(`MCP Endpoint: http://localhost:${PORT}/mcp/stream`);
+        console.log(`Web Test Interface: http://localhost:${PORT}/test`);
+        console.log(`API Documentation: http://localhost:${PORT}/mcp/capabilities`);
+    });
+}
